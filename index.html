@@ -1,0 +1,417 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>JalKosh - Recharge Kathmandu</title>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<link href="https://fonts.googleapis.com/css2?family=Nunito:wght@400;700;800&display=swap" rel="stylesheet">
+<style>
+  :root { --bg:#f1f5ff; --ink:#2b3350; --muted:#7a82a6; --blue:#4f7cff; --pink:#ff6fa5; --line:#e0e7fb; }
+  * { box-sizing: border-box; }
+  body { margin:0; display:flex; height:100vh; font-family:Nunito,system-ui,sans-serif; color:var(--ink); background:var(--bg); }
+  #side { width:370px; padding:16px; overflow-y:auto; }
+  #map { flex:1; margin:10px 10px 10px 0; border-radius:22px; box-shadow:0 4px 18px rgba(79,124,255,.25); background:#e6ecfb; }
+  h1 { margin:0; font-size:28px; font-weight:800; display:flex; align-items:center; gap:10px; }
+  h1 b { background:linear-gradient(90deg,var(--blue),var(--pink)); -webkit-background-clip:text; background-clip:text; color:transparent; }
+  .tag { color:var(--muted); font-size:14px; margin:2px 0 14px; }
+  .card { background:#fff; border-radius:18px; padding:12px 14px; margin-bottom:12px; font-size:14px; box-shadow:0 2px 8px rgba(79,124,255,.12); }
+  .card h3 { margin:0 0 6px; font-size:15px; }
+  .muted { color:var(--muted); font-size:12px; }
+  .big { font-size:38px; font-weight:800; line-height:1.1; }
+  .badge { display:inline-block; background:#ffe3ef; color:#c2185b; border-radius:20px; padding:2px 10px; font-size:12px; font-weight:700; margin-left:6px; vertical-align:middle; }
+  .bar { height:9px; background:#e8edff; border-radius:6px; margin:2px 0 8px; }
+  .bar > div { height:100%; background:linear-gradient(90deg,var(--blue),var(--pink)); border-radius:6px; }
+  input[type=text], input[type=search], input[type=file] { width:100%; margin:4px 0; padding:9px 12px; border:2px solid var(--line); border-radius:12px; font:inherit; }
+  input:focus { outline:none; border-color:var(--blue); }
+  button { font:inherit; font-weight:700; border:0; padding:9px 14px; border-radius:20px; cursor:pointer; background:var(--blue); color:#fff; transition:transform .1s; }
+  button:hover { transform:translateY(-1px); }
+  button:disabled { opacity:.45; cursor:not-allowed; transform:none; }
+  button.coral { background:var(--pink); }
+  button.grey { background:#a9b4d6; }
+  .pills { display:flex; gap:6px; margin-bottom:8px; }
+  .pill { flex:1; background:#e8edff; color:var(--ink); }
+  .pill.on { background:var(--blue); color:#fff; }
+  .chip { display:flex; justify-content:space-between; width:100%; margin:4px 0; padding:7px 12px; background:#f1f4ff; color:var(--ink); text-align:left; }
+  .flag { background:#ffeaf3; border-radius:12px; padding:8px 10px; margin-top:8px; font-size:13px; }
+  .note { background:#e8efff; border-radius:12px; padding:8px 10px; margin-top:8px; font-size:12px; }
+  .layer { display:flex; align-items:center; gap:8px; margin:5px 0; cursor:pointer; }
+  .layer input { width:16px; height:16px; accent-color:var(--blue); }
+  select { font:inherit; padding:6px 10px; border:2px solid var(--line); border-radius:12px; background:#fff; }
+  .key { display:grid; grid-template-columns:14px 1fr; gap:4px 8px; align-items:center; font-size:12px; margin-top:8px; }
+  .dot { width:12px; height:12px; border-radius:50%; border:2px solid #fff; box-shadow:0 0 0 1px #c5cde8; }
+  .spot { display:block; width:100%; text-align:left; margin:4px 0; padding:7px 10px; background:#f1f4ff; color:var(--ink); border-radius:12px; font-weight:400; font-size:13px; }
+  .pr { font-size:11px; font-weight:700; border-radius:10px; padding:1px 7px; margin-left:4px; }
+  .pr.high { background:#dff5e8; color:#1d7a46; } .pr.medium { background:#fff3d6; color:#8a6200; } .pr.low { background:#eef0f6; color:#666; }
+  details summary { cursor:pointer; font-weight:700; }
+  .pinning, .pinning .leaflet-interactive { cursor:crosshair !important; }
+  @media (max-width:760px) {
+    body { flex-direction:column; height:auto; min-height:100vh; }
+    #map { order:-1; flex:none; height:55vh; margin:8px; }
+    #side { width:auto; overflow:visible; }
+  }
+</style>
+</head>
+<body>
+<div id="side">
+  <h1><b>JalKosh</b></h1>
+  <div class="tag">Where could Kathmandu send rainwater underground?<br><b>Too much water in July, too little in April.</b></div>
+
+  <div class="card">
+    <input type="search" id="find" list="names" placeholder="Find a ward or area...">
+    <datalist id="names"></datalist>
+    <div class="muted">Or just tap any coloured area on the map.</div>
+  </div>
+
+  <div class="card">
+    <h3>Colour the map by</h3>
+    <div class="pills">
+      <button class="pill on" data-mode="score">Recharge score</button>
+      <button class="pill" data-mode="elev" id="elevBtn">Elevation</button>
+    </div>
+    <div id="legendBar" style="height:12px;border-radius:8px"></div>
+    <div style="display:flex;justify-content:space-between" class="muted"><span id="legLo"></span><span id="legHi"></span></div>
+    <div class="muted" id="legNote" style="margin-top:4px"></div>
+    <label class="muted" for="fillOp" style="display:flex;justify-content:space-between;margin-top:10px"><span>Colour strength</span><span id="fillOpVal"></span></label>
+    <input type="range" id="fillOp" min="0" max="90" step="5" value="55" style="width:100%;accent-color:var(--blue)">
+    <div class="muted">Slide left to see the map or satellite photo underneath. At 0% only the outlines show.</div>
+  </div>
+
+  <div class="card">
+    <h3>Where to build</h3>
+    <div class="muted">Mapped places from OpenStreetMap where a recharge structure could go. Each one still needs a site visit.</div>
+    <label class="layer"><input type="checkbox" id="lyOpen" checked> Open spaces (parks, grounds, schools, temples)</label>
+    <label class="layer"><input type="checkbox" id="lyWater" checked> Ponds, wells and stone spouts</label>
+    <label class="layer"><input type="checkbox" id="lyDrain"> Drains and streams</label>
+    <div style="display:flex;gap:8px;align-items:center;margin-top:6px;flex-wrap:wrap">
+      <select id="minSize"><option value="0">Any size</option><option value="500">500 sq m+</option><option value="1000">1,000 sq m+</option><option value="5000">5,000 sq m+</option></select>
+      <select id="prioF"><option value="all">All priorities</option><option value="high">High only</option><option value="medium">High + medium</option></select>
+    </div>
+    <label class="layer"><input type="checkbox" id="onlySel"> Only show the selected area</label>
+    <div class="key" id="spotKey"></div>
+    <div id="spotInfo" class="muted" style="margin-top:6px"></div>
+  </div>
+
+  <div id="detail" class="card"><b>Welcome!</b> Tap an area on the map to see how good it is for recharging groundwater, what to build there, and roughly what it costs.</div>
+
+  <div class="card">
+    <h3>Top 5 recharge spots</h3>
+    <div id="top5"></div>
+  </div>
+
+  <div class="card">
+    <h3>Report a flood spot</h3>
+    <div class="muted">Add a note, press the button, then tap the map where water collects.</div>
+    <input type="text" id="fnote" placeholder="e.g. clogged drain near the temple">
+    <input type="file" id="fphoto" accept="image/*">
+    <button class="coral" id="reportBtn">Drop a flood pin</button>
+    <button class="grey" id="clearBtn">Clear pins</button>
+    <div id="floodInfo" class="muted" style="margin-top:6px"></div>
+  </div>
+
+  <div class="card">
+    <h3>Pilot pond water level</h3>
+    <div class="muted">SIMULATED for now. A real ESP32 sensor is planned.</div>
+    <svg id="sensor" viewBox="0 0 300 90" width="100%" style="background:#eef2ff;border-radius:12px;margin-top:6px"></svg>
+  </div>
+
+  <div class="card">
+    <details>
+      <summary>How is the score made?</summary>
+      <div class="muted" style="font-size:13px;margin-top:6px">Each area gets 0 to 100 from: soil that lets water through (30%), open unpaved land (25%), flatter ground (20%), a nearby hiti or pokhari (15%) and rainfall (10%). The weights are hand-picked for this prototype, and several inputs are sample data. Treat it as a guide, not a survey.</div>
+    </details>
+  </div>
+</div>
+<div id="map"></div>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script src="data/areas.js"></script>
+<script src="data/wards.js"></script>
+<script src="data/spots.js"></script>
+<script>
+const map = L.map('map').setView([27.7172, 85.324], 12);
+// Esri street map: roads, parks, rivers and place names, no API key needed.
+const ESRI = 'https://server.arcgisonline.com/ArcGIS/rest/services/';
+const esriTiles = (svc, opts) => L.tileLayer(ESRI + svc + '/MapServer/tile/{z}/{y}/{x}', { maxZoom: 19, ...opts });
+const streetMap = esriTiles('World_Street_Map', { attribution: 'Tiles &copy; Esri, HERE, Garmin, OpenStreetMap contributors' });
+// Satellite photo with roads and place names drawn on top, like a "hybrid" view.
+const satelliteMap = L.layerGroup([
+  esriTiles('World_Imagery', { attribution: 'Imagery &copy; Esri, Maxar, Earthstar Geographics' }),
+  esriTiles('Reference/World_Transportation', { opacity: 0.4 }),
+  esriTiles('Reference/World_Boundaries_and_Places')
+]);
+streetMap.addTo(map);
+const fillOp = () => +document.getElementById('fillOp').value / 100;
+L.control.layers({ 'Street': streetMap, 'Satellite': satelliteMap }, null, { position: 'topright', collapsed: false }).addTo(map);
+
+// Colour ramps: score goes soft red (low) -> butter yellow -> mint green (high); elevation goes deep blue (low) -> cyan -> pink -> magenta (high).
+const SCORE_STOPS = [[238,98,108],[250,214,120],[88,190,130]];
+const ELEV_STOPS  = [[35,60,170],[70,170,225],[170,215,240],[245,150,195],[190,30,120]];
+function ramp(stops, t) {
+  t = Math.max(0, Math.min(1, t));
+  const x = t * (stops.length - 1), i = Math.min(Math.floor(x), stops.length - 2), f = x - i;
+  const c = stops[i].map((v, k) => Math.round(v + (stops[i + 1][k] - v) * f));
+  return `rgb(${c[0]},${c[1]},${c[2]})`;
+}
+function gradientCss(stops) {
+  return 'linear-gradient(to right,' + stops.map((c, i) => `rgb(${c}) ${Math.round(i / (stops.length - 1) * 100)}%`).join(',') + ')';
+}
+const esc = s => String(s).replace(/[&<>"]/g, ch => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;' }[ch]));
+let mode = 'score', sMin = 0, sMax = 100, eMin = 0, eMax = 1;
+const hasElev = a => a.elevation_m !== undefined && a.elevation_m !== null && !isNaN(a.elevation_m);
+const scoreColor = s => ramp(SCORE_STOPS, (s - sMin) / ((sMax - sMin) || 1));
+let eSorted = [];
+// Elevation colours are spread by rank, so small valley differences stay visible even with high hills added.
+function eRank(e) {
+  const less = eSorted.filter(v => v < e).length, eq = eSorted.filter(v => v === e).length;
+  return (less + (eq - 1) / 2) / ((eSorted.length - 1) || 1);
+}
+const colorOf = a => mode === 'elev'
+  ? (hasElev(a) ? ramp(ELEV_STOPS, eRank(a.elevation_m)) : '#888')
+  : scoreColor(a.score);
+const BASE = { weight: 1.5, color: '#ffffff' }, SEL = { weight: 4, color: '#2b3350' };
+const circles = [];
+let areas = [], sel = null, selArea = null, reportMode = false;
+const reports = JSON.parse(localStorage.getItem('jalkosh_reports') || '[]');
+const reportLayer = L.layerGroup().addTo(map);
+const $ = id => document.getElementById(id);
+
+function distKm(a, b) {
+  const R = 6371, rad = x => x * Math.PI / 180;
+  const dLat = rad(b.lat - a.lat), dLng = rad(b.lng - a.lng);
+  const h = Math.sin(dLat/2)**2 + Math.cos(rad(a.lat))*Math.cos(rad(b.lat))*Math.sin(dLng/2)**2;
+  return 2 * R * Math.asin(Math.sqrt(h));
+}
+const nearestArea = p => areas.map(a => ({ a, d: distKm(p, a) })).sort((x, y) => x.d - y.d)[0];
+const bar = (label, v) => `<div>${label}<div class="bar"><div style="width:${Math.round(v*100)}%"></div></div></div>`;
+
+function showDetail(a) {
+  if (sel) sel.c.setStyle(BASE);
+  sel = circles.find(x => x.a === a);
+  if (sel) { sel.c.setStyle(SEL); sel.c.bringToFront(); }
+  const f = a.factors, n = areas.length, rank = areas.filter(x => x.score > a.score).length + 1, p = rank / n;
+  const tag = p <= .2 ? 'Top pick' : p <= .5 ? 'Good spot' : p <= .8 ? 'Okay' : 'Needs extra help';
+  $('detail').innerHTML = `
+    <b style="font-size:16px">${esc(a.name)}</b>
+    <div class="big" style="color:${scoreColor(a.score)}">${a.score}<span class="muted"> / 100</span><span class="badge">${tag}</span></div>
+    <div class="muted">${a.near ? 'Near ' + esc(a.near) + ' &middot; ' : ''}Rank ${rank} of ${n}${a.area_ha ? ' &middot; ' + a.area_ha + ' ha' : ''}${hasElev(a) ? ' &middot; ' + Math.round(a.elevation_m) + ' m high &middot; slope ' + a.slope_pct + '%' : ''}</div>
+    <div style="margin-top:8px">${bar('Soil lets water through', f.soil)}${bar('Flat ground', f.slope)}${bar('Open (unpaved) land', f.openness)}${bar('Near a hiti / pokhari', f.proximity)}</div>
+    <div><b>Build:</b> ${esc(a.recommendation)}<br><b>Rough cost:</b> ${esc(a.cost)}<br>
+    <b>Recharge:</b> about ${a.recharge_kl_per_year.toLocaleString()} kL / year <span class="muted">(rough estimate)</span></div>
+    ${/Municipality/.test(a.name) ? '<div class="note">This is a whole hilly municipality, so its score is not directly comparable with the small valley wards.</div>' : ''}
+    ${a.flood_prone ? '<div class="flag"><b>Flood-prone.</b> A recharge fix here could reduce July waterlogging and raise April groundwater.</div>' : ''}
+    ${spotsHtml(a)}`;
+  selArea = a;
+  renderSpots();
+}
+
+function focusArea(a) {
+  const hit = circles.find(x => x.a === a);
+  if (hit) map.fitBounds(hit.c.getBounds(), { maxZoom: 14 });
+  showDetail(a);
+  if (window.innerWidth <= 760) $('map').scrollIntoView({ behavior: 'smooth' });
+}
+
+function addReportMarker(r) {
+  const near = nearestArea(r), dual = near.a.score >= 50 && near.d < 3;
+  const m = L.marker([r.lat, r.lng]).addTo(reportLayer);
+  m.bindPopup(`<b>Flood report</b><br>${esc(r.note || '(no note)')}<br>` +
+    (dual ? `<b>Dual-purpose fix:</b> ${esc(near.a.recommendation)} near ${esc(near.a.name)} would cut flooding AND recharge groundwater.`
+          : `Nearest area ${esc(near.a.name)} has low recharge suitability, so drainage upgrades may be needed.`));
+  return m;
+}
+
+// Prefer data/areas.js (works by double-click); fall back to areas.json (needs a local server).
+Promise.resolve(window.JALKOSH_DATA || fetch('data/areas.json').then(r => r.json())).then(data => {
+  areas = data;
+  const scores = areas.map(a => a.score);
+  sMin = Math.min(...scores); sMax = Math.max(...scores);
+  const elevs = areas.filter(hasElev).map(a => a.elevation_m);
+  eSorted = elevs.slice().sort((x, y) => x - y);
+  if (elevs.length) { eMin = Math.min(...elevs); eMax = Math.max(...elevs); }
+  const wardFeat = {};
+  ((window.JALKOSH_WARDS || {}).features || []).forEach(f => { wardFeat[f.properties.name] = f; });
+  areas.forEach(a => {
+    const tip = `${a.name}: score ${a.score}` + (hasElev(a) ? `, ${Math.round(a.elevation_m)} m` : '');
+    let c;
+    if (wardFeat[a.name]) {
+      c = L.geoJSON(wardFeat[a.name], { style: { ...BASE, fillColor: colorOf(a), fillOpacity: fillOp() } });
+      c.on('mouseover', () => c.setStyle(SEL));
+      c.on('mouseout', () => c.setStyle(sel && sel.c === c ? SEL : BASE));
+    } else {
+      c = L.circle([a.lat, a.lng], { radius: Math.max(300, Math.sqrt(a.area_ha) * 45), ...BASE, fillColor: colorOf(a), fillOpacity: fillOp() });
+    }
+    c.addTo(map).on('click', () => showDetail(a)).bindTooltip(tip, { sticky: true });
+    circles.push({ a, c });
+  });
+  if (circles.length) map.fitBounds(L.featureGroup(circles.map(x => x.c)).getBounds());
+  $('elevBtn').disabled = !elevs.length;
+  $('names').innerHTML = areas.map(a => `<option value="${esc(a.name)}">`).join('');
+  [...areas].sort((x, y) => y.score - x.score).slice(0, 5).forEach((a, i) => {
+    const b = document.createElement('button');
+    b.className = 'chip';
+    b.innerHTML = `<span>${i + 1}. ${esc(a.name)}</span><span>${a.score}</span>`;
+    b.onclick = () => focusArea(a);
+    $('top5').appendChild(b);
+  });
+  applyMode();
+  reports.forEach(addReportMarker);
+});
+
+$('find').addEventListener('change', e => {
+  const q = e.target.value.trim().toLowerCase();
+  const a = areas.find(x => x.name.toLowerCase() === q) || areas.find(x => x.name.toLowerCase().includes(q));
+  if (a && q) focusArea(a);
+});
+
+function applyMode() {
+  circles.forEach(({ a, c }) => c.setStyle({ fillColor: colorOf(a) }));
+  document.querySelectorAll('.pill').forEach(b => b.classList.toggle('on', b.dataset.mode === mode));
+  if (mode === 'elev') {
+    $('legendBar').style.background = gradientCss(ELEV_STOPS);
+    $('legLo').textContent = `Low (${Math.round(eMin)} m)`;
+    $('legHi').textContent = `High (${Math.round(eMax)} m)`;
+    $('legNote').textContent = `Colours are spread by rank so valley differences show up. Median ${Math.round(eSorted[Math.floor(eSorted.length / 2)])} m. The valley is a bowl: rain runs from the rim to the centre.`;
+  } else {
+    $('legendBar').style.background = gradientCss(SCORE_STOPS);
+    $('legLo').textContent = `Low (${sMin})`;
+    $('legHi').textContent = `High (${sMax})`;
+    $('legNote').textContent = 'Greener means easier to recharge. Colours stretch from the lowest to the highest score.';
+  }
+}
+document.querySelectorAll('.pill').forEach(b => b.addEventListener('click', () => { mode = b.dataset.mode; applyMode(); }));
+
+$('reportBtn').onclick = () => {
+  reportMode = true; $('map').classList.add('pinning');
+  $('floodInfo').textContent = 'Now tap the map to drop your pin.';
+};
+$('clearBtn').onclick = () => {
+  localStorage.removeItem('jalkosh_reports'); reports.length = 0; reportLayer.clearLayers();
+  $('floodInfo').textContent = 'All pins cleared.';
+};
+map.on('click', e => {
+  if (!reportMode) return;
+  reportMode = false; $('map').classList.remove('pinning');
+  const photo = $('fphoto').files[0];
+  const r = { lat: e.latlng.lat, lng: e.latlng.lng, note: $('fnote').value, photo: photo ? photo.name : '' };
+  reports.push(r);
+  localStorage.setItem('jalkosh_reports', JSON.stringify(reports));
+  addReportMarker(r).openPopup();
+  $('floodInfo').textContent = 'Thanks! Pin saved on this device.';
+});
+
+// Colour strength slider; satellite view starts lighter so the photo shows through.
+function applyFill() {
+  $('fillOpVal').textContent = $('fillOp').value + '%';
+  circles.forEach(({ c }) => c.setStyle({ fillOpacity: fillOp() }));
+}
+$('fillOp').addEventListener('input', applyFill);
+map.on('baselayerchange', e => { $('fillOp').value = e.layer === satelliteMap ? 25 : 55; applyFill(); });
+$('fillOpVal').textContent = $('fillOp').value + '%';
+
+// ---------- Where to build: candidate spots from data/spots.js (made by fetch_spots.py) ----------
+const SPOTS = window.JALKOSH_SPOTS || { open: [], water: [], drains: [] };
+const BUILD_COLORS = {
+  'Recharge pond / retention basin': '#2f5bd8',
+  'Infiltration trench + recharge pits': '#2bb3a3',
+  'Rooftop harvesting + recharge pits': '#ff6fa5',
+  'Recharge pit': '#a78bfa'
+};
+const WATER_COLOR = '#1aa0e0', DRAIN_COLOR = '#4fa3ff';
+const PR_RANK = { high: 0, medium: 1, low: 2 };
+const TYPE_NAMES = { park: 'Park', playground: 'Playground', pitch: 'Sports ground', garden: 'Garden',
+  recreation_ground: 'Recreation ground', common: 'Common land', grass: 'Grass', meadow: 'Meadow',
+  village_green: 'Village green', greenfield: 'Open land', school: 'School grounds', college: 'College grounds',
+  university: 'University grounds', place_of_worship: 'Temple / place of worship' };
+const typeName = t => TYPE_NAMES[t] || (t ? String(t).replace(/_/g, ' ') : 'Open space');
+const spotRenderer = L.canvas({ padding: 0.5 });
+const openLayer = L.layerGroup(), waterLayer = L.layerGroup(), drainLayer = L.layerGroup();
+const fmtM2 = m => m >= 10000 ? (m / 10000).toFixed(1) + ' ha' : Math.round(m).toLocaleString() + ' sq m';
+
+function openPopup(s) {
+  return `<b>${esc(s.name || typeName(s.type))}</b><br><span class="muted">${esc(typeName(s.type))} &middot; ${fmtM2(s.m2)} &middot; ${esc(s.area)}</span>
+    <br><b>Suggested:</b> ${esc(s.build)}<span class="pr ${s.priority}">${s.priority}</span>
+    <br>${esc(s.why)}${s.near_drain ? '<br>A drain or stream passes close by, so street runoff could be led into it.' : ''}
+    <br><span class="muted">Mapped open space, not checked on site. Ownership, soil and distance from septic tanks need checking.</span>`;
+}
+function waterPopup(w) {
+  return `<b>${esc(w.name || w.kind)}</b><br><span class="muted">${esc(w.kind)}${w.m2 ? ' &middot; ' + fmtM2(w.m2) : ''} &middot; ${esc(w.area)}</span>
+    <br><b>Idea:</b> ${esc(w.action)}<br><span class="muted">From OpenStreetMap. Needs a site visit.</span>`;
+}
+
+function renderSpots() {
+  [openLayer, waterLayer, drainLayer].forEach(l => l.clearLayers());
+  const min = +$('minSize').value, pf = $('prioF').value;
+  const inSel = s => !$('onlySel').checked || !selArea || s.area === selArea.name;
+  const prOk = s => pf === 'all' || PR_RANK[s.priority] <= PR_RANK[pf];
+  const shown = SPOTS.open.filter(s => s.m2 >= min && prOk(s) && inSel(s));
+  shown.forEach(s => {
+    L.circleMarker([s.lat, s.lng], { renderer: spotRenderer, radius: Math.max(4, Math.min(13, Math.sqrt(s.m2) / 9)),
+      color: '#fff', weight: 1.5, fillColor: BUILD_COLORS[s.build] || '#888', fillOpacity: s.priority === 'low' ? 0.6 : 0.95 })
+      .bindPopup(openPopup(s)).bindTooltip(s.name || typeName(s.type)).addTo(openLayer);
+  });
+  const wShown = SPOTS.water.filter(inSel);
+  wShown.forEach(w => {
+    L.circleMarker([w.lat, w.lng], { renderer: spotRenderer, radius: 5, color: WATER_COLOR, weight: 2.5, fillColor: '#fff', fillOpacity: 1 })
+      .bindPopup(waterPopup(w)).bindTooltip(w.name || w.kind).addTo(waterLayer);
+  });
+  SPOTS.drains.forEach(d => {
+    L.polyline(d.line.map(p => [p[1], p[0]]), { renderer: spotRenderer, color: DRAIN_COLOR,
+      weight: d.kind === 'river' ? 3 : 1.5, opacity: 0.7, dashArray: d.kind === 'drain' || d.kind === 'ditch' ? '4 4' : null })
+      .bindTooltip(d.name || d.kind).addTo(drainLayer);
+  });
+  [[openLayer, 'lyOpen'], [waterLayer, 'lyWater'], [drainLayer, 'lyDrain']].forEach(([l, id]) => {
+    if ($(id).checked) l.addTo(map); else map.removeLayer(l);
+  });
+  if (!SPOTS.open.length && !SPOTS.water.length) {
+    $('spotInfo').innerHTML = 'No spot data yet. Run <b>python fetch_spots.py</b> once (needs internet), then reload this page.';
+  } else {
+    $('spotInfo').textContent = `Showing ${shown.length} open spaces and ${wShown.length} water points` +
+      ($('onlySel').checked && selArea ? ` in ${selArea.name}.` : '.') + ' Bigger dots are bigger spaces.';
+  }
+}
+
+function spotsHtml(a) {
+  const list = SPOTS.open.filter(s => s.area === a.name);
+  const water = SPOTS.water.filter(w => w.area === a.name);
+  if (!SPOTS.open.length && !SPOTS.water.length) return '';
+  if (!list.length && !water.length) return '<div class="note">No mapped open spaces or water points here. Rooftop harvesting on individual buildings is the likely option.</div>';
+  const top = list.slice().sort((x, y) => PR_RANK[x.priority] - PR_RANK[y.priority] || y.m2 - x.m2).slice(0, 4);
+  const total = list.reduce((t, s) => t + s.m2, 0);
+  return `<div style="margin-top:10px"><b>Where to build here</b>
+    <div class="muted">${list.length} mapped open spaces (${fmtM2(total)} in all), ${water.length} ponds, wells or spouts</div>
+    ${top.map((s, i) => `<button class="spot" data-i="${SPOTS.open.indexOf(s)}"><b>${esc(s.name || typeName(s.type))}</b>
+      <span class="pr ${s.priority}">${s.priority}</span><br><span class="muted">${esc(s.build)} &middot; ${fmtM2(s.m2)}</span></button>`).join('')}</div>`;
+}
+$('detail').addEventListener('click', e => {
+  const b = e.target.closest('.spot');
+  if (!b) return;
+  const s = SPOTS.open[+b.dataset.i];
+  $('lyOpen').checked = true; renderSpots();
+  map.setView([s.lat, s.lng], 17);
+  L.popup().setLatLng([s.lat, s.lng]).setContent(openPopup(s)).openOn(map);
+  if (window.innerWidth <= 760) $('map').scrollIntoView({ behavior: 'smooth' });
+});
+['lyOpen', 'lyWater', 'lyDrain', 'minSize', 'prioF', 'onlySel'].forEach(id => $(id).addEventListener('change', renderSpots));
+$('spotKey').innerHTML = Object.entries(BUILD_COLORS).map(([k, c]) => `<span class="dot" style="background:${c}"></span><span>${k}</span>`).join('') +
+  `<span class="dot" style="background:#fff;box-shadow:0 0 0 2px ${WATER_COLOR}"></span><span>Pond, well or stone spout</span>` +
+  `<span style="height:0;border-top:2px dashed ${DRAIN_COLOR}"></span><span>Drain or stream</span>`;
+renderSpots();
+
+// Simulated sensor: random-walk pond level, clearly labelled as simulated.
+(function () {
+  const svg = $('sensor');
+  let level = 50; const pts = [];
+  function tick() {
+    level = Math.max(10, Math.min(85, level + (Math.random() - 0.45) * 8));
+    pts.push(level); if (pts.length > 30) pts.shift();
+    const line = pts.map((v, i) => `${i * 10},${90 - v}`).join(' ');
+    svg.innerHTML = `<polygon fill="#d3ddff" points="0,90 ${line} ${(pts.length - 1) * 10},90"/>
+      <polyline fill="none" stroke="#4f7cff" stroke-width="2.5" stroke-linejoin="round" points="${line}"/>
+      <text x="8" y="14" font-size="10" fill="#456">level: ${level.toFixed(0)} cm (simulated)</text>`;
+  }
+  tick(); setInterval(tick, 1200);
+})();
+</script>
+</body>
+</html>
